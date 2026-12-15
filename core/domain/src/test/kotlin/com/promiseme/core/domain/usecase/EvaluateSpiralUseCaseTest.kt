@@ -158,4 +158,12 @@ class EvaluateSpiralUseCaseTest {
         )
         assertEquals(SpiralEvaluationResult.NoTrigger, result)
     }
+
+    @Test
+    fun `snooze duration is half of configured session limit and capped at 5 minutes`() {
+        assertEquals(30_000L, EvaluateSpiralUseCase.computeSnoozeDurationMillis(1))
+        assertEquals(150_000L, EvaluateSpiralUseCase.computeSnoozeDurationMillis(5))
+        assertEquals(300_000L, EvaluateSpiralUseCase.computeSnoozeDurationMillis(15))
+        assertEquals(300_000L, EvaluateSpiralUseCase.computeSnoozeDurationMillis(30))
+    }
 }

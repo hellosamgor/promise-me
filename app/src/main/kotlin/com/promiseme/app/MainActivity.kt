@@ -19,7 +19,11 @@ import com.promiseme.core.model.repository.UserPreferencesRepository
 import com.promiseme.feature.dashboard.DashboardRoute
 import com.promiseme.feature.monitor.SpiralMonitorService
 import com.promiseme.feature.onboarding.OnboardingRoute
+import com.promiseme.feature.proof.breathe.BreatheHydrateRoute
+import com.promiseme.feature.proof.health.ExerciseSyncRoute
+import com.promiseme.feature.proof.pose.QuickResetRoute
 import com.promiseme.feature.proof.reading.ReadingHabitRoute
+import com.promiseme.feature.stats.StatsRoute
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
@@ -33,6 +37,18 @@ data object DashboardDestination
 
 @Serializable
 data object ReadingHabitDestination
+
+@Serializable
+data object ExerciseSyncDestination
+
+@Serializable
+data object QuickResetDestination
+
+@Serializable
+data object BreatheHydrateDestination
+
+@Serializable
+data object StatsDestination
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -57,8 +73,12 @@ class MainActivity : ComponentActivity() {
                     PromiseMeNavHost(
                         isOnboardingCompleted = isOnboardingCompleted == true,
                         openOffRamp = pendingOpenOffRamp,
-                        onConsumedOffRamp = { pendingOpenOffRamp = false },
-                        onStartMonitorService = { SpiralMonitorService.start(this) }
+                        onConsumedOffRamp = {
+                            pendingOpenOffRamp = false
+                            intent?.removeExtra(SpiralMonitorService.EXTRA_OPEN_OFF_RAMP)
+                        },
+                        onStartMonitorService = { SpiralMonitorService.start(this) },
+                        onStopMonitorService = { SpiralMonitorService.stop(this) }
                     )
                 }
             }
@@ -78,7 +98,8 @@ private fun PromiseMeNavHost(
     isOnboardingCompleted: Boolean,
     openOffRamp: Boolean,
     onConsumedOffRamp: () -> Unit,
-    onStartMonitorService: () -> Unit
+    onStartMonitorService: () -> Unit,
+    onStopMonitorService: () -> Unit
 ) {
     val navController = rememberNavController()
     val startDestination: Any = if (isOnboardingCompleted) {
@@ -89,10 +110,10 @@ private fun PromiseMeNavHost(
 
     LaunchedEffect(openOffRamp, isOnboardingCompleted) {
         if (openOffRamp && isOnboardingCompleted) {
-            navController.navigate(ReadingHabitDestination) {
+            navController.navigate(DashboardDestination) {
                 launchSingleTop = true
+                popUpTo<DashboardDestination> { inclusive = false }
             }
-            onConsumedOffRamp()
         }
     }
 
@@ -104,8 +125,12 @@ private fun PromiseMeNavHost(
             OnboardingRoute(
                 onOnboardingComplete = {
                     onStartMonitorService()
-                    navController.navigate(DashboardDestination) {
-                        popUpTo<OnboardingDestination> { inclusive = true }
+                    val poppedToExistingDashboard = navController.popBackStack<DashboardDestination>(inclusive = false)
+                    if (!poppedToExistingDashboard) {
+                        navController.navigate(DashboardDestination) {
+                            launchSingleTop = true
+                            popUpTo<OnboardingDestination> { inclusive = true }
+                        }
                     }
                 }
             )
@@ -113,18 +138,69 @@ private fun PromiseMeNavHost(
 
         composable<DashboardDestination> {
             DashboardRoute(
+                openOffRampChooser = openOffRamp,
+                onDismissOffRampChooser = onConsumedOffRamp,
                 onStartReading = {
+                    onConsumedOffRamp()
                     navController.navigate(ReadingHabitDestination)
+                },
+                onStartExerciseSync = {
+                    onConsumedOffRamp()
+                    navController.navigate(ExerciseSyncDestination)
+                },
+                onStartQuickReset = {
+                    onConsumedOffRamp()
+                    navController.navigate(QuickResetDestination)
+                },
+                onStartBreathe = {
+                    onConsumedOffRamp()
+                    navController.navigate(BreatheHydrateDestination)
+                },
+                onOpenStats = {
+                    navController.navigate(StatsDestination)
                 },
                 onEditPact = {
                     navController.navigate(OnboardingDestination)
                 },
-                onEnsureMonitorRunning = onStartMonitorService
+                onEnsureMonitorRunning = onStartMonitorService,
+                onStopMonitor = onStopMonitorService
             )
         }
 
         composable<ReadingHabitDestination> {
             ReadingHabitRoute(
+                onBackToDashboard = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<ExerciseSyncDestination> {
+            ExerciseSyncRoute(
+                onBackToDashboard = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<QuickResetDestination> {
+            QuickResetRoute(
+                onBackToDashboard = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<BreatheHydrateDestination> {
+            BreatheHydrateRoute(
+                onBackToDashboard = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<StatsDestination> {
+            StatsRoute(
                 onBackToDashboard = {
                     navController.popBackStack()
                 }

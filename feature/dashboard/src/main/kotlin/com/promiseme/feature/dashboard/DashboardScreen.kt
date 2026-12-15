@@ -16,11 +16,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Shield
@@ -57,16 +61,29 @@ import com.promiseme.core.model.StreakState
 
 @Composable
 fun DashboardRoute(
+    openOffRampChooser: Boolean = false,
+    onDismissOffRampChooser: () -> Unit = {},
     onStartReading: () -> Unit,
+    onStartExerciseSync: () -> Unit,
+    onStartQuickReset: () -> Unit,
+    onStartBreathe: () -> Unit,
+    onOpenStats: () -> Unit,
     onEditPact: () -> Unit,
     onEnsureMonitorRunning: () -> Unit,
+    onStopMonitor: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     DashboardScreen(
         uiState = uiState,
+        openOffRampChooser = openOffRampChooser,
+        onDismissOffRampChooser = onDismissOffRampChooser,
         onStartReading = onStartReading,
+        onStartExerciseSync = onStartExerciseSync,
+        onStartQuickReset = onStartQuickReset,
+        onStartBreathe = onStartBreathe,
+        onOpenStats = onOpenStats,
         onEditPact = onEditPact,
         onActivatePanicShield = { mins ->
             viewModel.activatePanicShield(mins)
@@ -75,7 +92,8 @@ fun DashboardRoute(
         onDeactivatePanicShield = viewModel::deactivatePanicShield,
         onToggleDarkMode = viewModel::toggleDarkMode,
         onDismissEmpathyBanner = viewModel::dismissEmpathyBanner,
-        onEnsureMonitorRunning = onEnsureMonitorRunning
+        onEnsureMonitorRunning = onEnsureMonitorRunning,
+        onStopMonitor = onStopMonitor
     )
 }
 
@@ -83,15 +101,23 @@ fun DashboardRoute(
 @Composable
 fun DashboardScreen(
     uiState: DashboardUiState,
+    openOffRampChooser: Boolean = false,
+    onDismissOffRampChooser: () -> Unit = {},
     onStartReading: () -> Unit,
+    onStartExerciseSync: () -> Unit,
+    onStartQuickReset: () -> Unit,
+    onStartBreathe: () -> Unit,
+    onOpenStats: () -> Unit,
     onEditPact: () -> Unit,
     onActivatePanicShield: (Int) -> Unit,
     onDeactivatePanicShield: () -> Unit,
     onToggleDarkMode: () -> Unit,
     onDismissEmpathyBanner: () -> Unit,
-    onEnsureMonitorRunning: () -> Unit
+    onEnsureMonitorRunning: () -> Unit,
+    onStopMonitor: () -> Unit
 ) {
     var showPanicSheet by remember { mutableStateOf(false) }
+    var showRpGuideSheet by remember { mutableStateOf(false) }
     var upcomingHabitTitle by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
@@ -117,12 +143,21 @@ fun DashboardScreen(
                         color = PromiseMeThemeTokens.colors.secondaryText
                     )
                 }
-                IconButton(onClick = onToggleDarkMode) {
-                    Icon(
-                        imageVector = if (uiState.isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        contentDescription = if (uiState.isDarkMode) "Switch to light mode" else "Switch to dark mode",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
+                Row {
+                    IconButton(onClick = onOpenStats) {
+                        Icon(
+                            imageVector = Icons.Rounded.BarChart,
+                            contentDescription = "View reclaimed time stats",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    IconButton(onClick = onToggleDarkMode) {
+                        Icon(
+                            imageVector = if (uiState.isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = if (uiState.isDarkMode) "Switch to light mode" else "Switch to dark mode",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
                 }
             }
         }
@@ -176,11 +211,11 @@ fun DashboardScreen(
                         )
                         Column {
                             Text(
-                                text = "Off-Ramp Bonus Ready (+15 RP)",
+                                text = "Off-Ramp Bonus Ready (+5 min)",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Nice catch! Finish a reading session within 20 minutes to claim your bonus.",
+                                text = "Nice catch! Finish any habit below within 20 minutes to bank +5 bonus minutes.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = PromiseMeThemeTokens.colors.secondaryText
                             )
@@ -189,11 +224,13 @@ fun DashboardScreen(
                 }
             }
 
-            // Streak + Rest Passes + Daily RP Hero Card
+            // Streak + Minute Bank + Daily Goal Hero Card
             StreakAndRpCard(
                 streakState = uiState.streakState,
-                todayRp = uiState.todayRp,
-                dailyRpGoal = uiState.dailyRpGoal
+                bankedMinutes = uiState.bankedMinutes,
+                todayEarnedMins = uiState.todayRp,
+                dailyGoalMins = uiState.dailyRpGoal,
+                onOpenRpGuide = { showRpGuideSheet = true }
             )
 
             // "I'm Stuck" Panic Button Card
@@ -212,23 +249,43 @@ fun DashboardScreen(
             )
 
             HabitQuickStartCard(
-                icon = Icons.Rounded.AutoStories,
-                accentColor = PromiseMeThemeTokens.colors.mintSuccess,
-                accentContainer = PromiseMeThemeTokens.colors.mintSuccessContainer,
-                title = "Focused Reading",
-                subtitle = "15-min screen-off timer + 1-sentence takeaway",
-                rpLabel = if (uiState.isOffRampBonusActive) "+45 RP" else "+30 RP",
-                onClick = onStartReading
+                icon = Icons.Rounded.FitnessCenter,
+                accentColor = PromiseMeThemeTokens.colors.amberStreak,
+                accentContainer = PromiseMeThemeTokens.colors.amberStreakContainer,
+                title = "1-Min Sweat Burst",
+                subtitle = "Jumping jacks, push-ups, or squats (on-device camera)",
+                rpLabel = if (uiState.isOffRampBonusActive) "+15 min" else "+10 min",
+                onClick = onStartQuickReset
             )
 
             HabitQuickStartCard(
-                icon = Icons.Rounded.DirectionsRun,
+                icon = Icons.Rounded.Air,
+                accentColor = PromiseMeThemeTokens.colors.calmIndigo,
+                accentContainer = PromiseMeThemeTokens.colors.calmIndigoContainer,
+                title = "1-Min Breathe & Hydrate",
+                subtitle = "60-sec calm box-breathing + water break (great late at night)",
+                rpLabel = if (uiState.isOffRampBonusActive) "+15 min" else "+10 min",
+                onClick = onStartBreathe
+            )
+
+            HabitQuickStartCard(
+                icon = Icons.AutoMirrored.Rounded.DirectionsRun,
                 accentColor = MaterialTheme.colorScheme.primary,
                 accentContainer = MaterialTheme.colorScheme.primaryContainer,
-                title = "Move & Quick Reset",
-                subtitle = "Health Connect workouts & 15-rep push-up reset",
-                rpLabel = "Phase 2",
-                onClick = { upcomingHabitTitle = "Move & Quick Reset" }
+                title = "15-Min Walk / Workout",
+                subtitle = "Live pocket step counter or Health Connect sync",
+                rpLabel = if (uiState.isOffRampBonusActive) "+20 min" else "+15 min",
+                onClick = onStartExerciseSync
+            )
+
+            HabitQuickStartCard(
+                icon = Icons.Rounded.AutoStories,
+                accentColor = PromiseMeThemeTokens.colors.mintSuccess,
+                accentContainer = PromiseMeThemeTokens.colors.mintSuccessContainer,
+                title = "15-Min Focused Reading",
+                subtitle = "Screen-off reading timer + 1-sentence takeaway",
+                rpLabel = if (uiState.isOffRampBonusActive) "+20 min" else "+15 min",
+                onClick = onStartReading
             )
 
             HabitQuickStartCard(
@@ -271,10 +328,16 @@ fun DashboardScreen(
                     Text(
                         text = "Watching ${uiState.monitoredApps.size} app(s) • Screen-off friendly",
                         style = MaterialTheme.typography.bodySmall,
-                        color = PromiseMeThemeTokens.colors.secondaryText
+                        color = PromiseMeThemeTokens.colors.secondaryText,
+                        modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onEnsureMonitorRunning) {
-                        Text("Start Guard")
+                    Row {
+                        TextButton(onClick = onStopMonitor) {
+                            Text("Stop")
+                        }
+                        TextButton(onClick = onEnsureMonitorRunning) {
+                            Text("Start Guard")
+                        }
                     }
                 }
             }
@@ -327,6 +390,102 @@ fun DashboardScreen(
         }
     }
 
+    if (openOffRampChooser) {
+        ModalBottomSheet(onDismissRequest = onDismissOffRampChooser) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Choose Your Off-Ramp",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Text(
+                    text = "Nice catch! Pick how you want to reset right now — your next completed habit gets +5 bonus minutes banked.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PromiseMeThemeTokens.colors.secondaryText
+                )
+                PromisePrimaryButton(
+                    text = "1-Min Sweat Burst (+15 min)",
+                    onClick = onStartQuickReset,
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = PromiseMeThemeTokens.colors.mintSuccess
+                )
+                PromisePrimaryButton(
+                    text = "1-Min Breathe & Hydrate (+15 min)",
+                    onClick = onStartBreathe,
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = PromiseMeThemeTokens.colors.calmIndigo
+                )
+                PromiseSecondaryButton(
+                    text = "15-Min Walk / Workout (+20 min)",
+                    onClick = onStartExerciseSync,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PromiseSecondaryButton(
+                    text = "15-Min Focused Reading (+20 min)",
+                    onClick = onStartReading,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    }
+
+    if (showRpGuideSheet) {
+        ModalBottomSheet(onDismissRequest = { showRpGuideSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "How Your Minute Bank Works",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Text(
+                    text = "Real-world habits earn minutes directly into your Minute Bank. Spend them whenever you want guilt-free extra time on a watched app.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PromiseMeThemeTokens.colors.secondaryText
+                )
+                TactileCard(
+                    containerColor = PromiseMeThemeTokens.colors.mintSuccessContainer,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(text = "How You Bank Minutes", style = MaterialTheme.typography.titleSmall)
+                        Text(text = "• Focused Reading: +15 min (15m) or +30 min (30m) — 1x/day", style = MaterialTheme.typography.bodySmall)
+                        Text(text = "• Exercise / Movement: +15 min (15m) or +30 min (30m) — 1x/day", style = MaterialTheme.typography.bodySmall)
+                        Text(text = "• Quick Physical Reset: +10 min — up to 2x/day", style = MaterialTheme.typography.bodySmall)
+                        Text(text = "• Off-Ramp Bonus: +5 bonus min when pivoting from a check-in", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                TactileCard(
+                    containerColor = PromiseMeThemeTokens.colors.amberStreakContainer,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(text = "Using Banked Minutes & Streaks", style = MaterialTheme.typography.titleSmall)
+                        Text(text = "• Spend Later: Tap 'Use Banked Min' on any check-in overlay to unlock guilt-free extra time", style = MaterialTheme.typography.bodySmall)
+                        Text(text = "• Daily Streak: Any 1 verified habit per day extends your streak", style = MaterialTheme.typography.bodySmall)
+                        Text(text = "• Rest Passes: Every 5 streak days banks 1 Rest Pass (max 2) that auto-protects your streak on busy days", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                PromisePrimaryButton(
+                    text = "Got It",
+                    onClick = { showRpGuideSheet = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    }
+
     upcomingHabitTitle?.let { title ->
         AlertDialog(
             onDismissRequest = { upcomingHabitTitle = null },
@@ -348,8 +507,10 @@ fun DashboardScreen(
 @Composable
 private fun StreakAndRpCard(
     streakState: StreakState,
-    todayRp: Int,
-    dailyRpGoal: Int
+    bankedMinutes: Int,
+    todayEarnedMins: Int,
+    dailyGoalMins: Int,
+    onOpenRpGuide: () -> Unit
 ) {
     TactileCard {
         Row(
@@ -374,9 +535,9 @@ private fun StreakAndRpCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Total reclaimed: ${streakState.totalReclaimedPoints} RP",
+                        text = "Minute Bank: $bankedMinutes min available",
                         style = MaterialTheme.typography.bodySmall,
-                        color = PromiseMeThemeTokens.colors.secondaryText
+                        color = PromiseMeThemeTokens.colors.mintSuccess
                     )
                 }
             }
@@ -391,21 +552,35 @@ private fun StreakAndRpCard(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Today's Earned Minutes",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                IconButton(
+                    onClick = onOpenRpGuide,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = "How Minute Bank works",
+                        tint = PromiseMeThemeTokens.colors.secondaryText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             Text(
-                text = "Today's Reclaimed Points",
-                style = MaterialTheme.typography.labelLarge
-            )
-            Text(
-                text = "$todayRp / $dailyRpGoal RP",
+                text = "$todayEarnedMins / $dailyGoalMins min",
                 style = PromiseMeNumericStyles.MetricBadge,
                 color = PromiseMeThemeTokens.colors.mintSuccess
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
         LinearProgressIndicator(
-            progress = { (todayRp.toFloat() / dailyRpGoal.toFloat()).coerceIn(0f, 1f) },
+            progress = { (todayEarnedMins.toFloat() / dailyGoalMins.toFloat()).coerceIn(0f, 1f) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(10.dp)

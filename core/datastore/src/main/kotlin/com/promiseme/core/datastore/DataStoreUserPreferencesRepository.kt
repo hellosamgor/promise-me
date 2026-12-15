@@ -46,6 +46,8 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         val TOTAL_RECLAIMED_POINTS = intPreferencesKey("total_reclaimed_points")
         val OFF_RAMP_PENDING = booleanPreferencesKey("off_ramp_pending")
         val OFF_RAMP_EXPIRES_AT = longPreferencesKey("off_ramp_expires_at")
+        val BANKED_MINUTES = intPreferencesKey("banked_minutes")
+        val SHARED_LIMIT_ENABLED = booleanPreferencesKey("shared_limit_enabled")
     }
 
     override val isOnboardingCompleted: Flow<Boolean> =
@@ -73,6 +75,12 @@ class DataStoreUserPreferencesRepository @Inject constructor(
                 expiresAtMillis = prefs[Keys.OFF_RAMP_EXPIRES_AT] ?: 0L
             )
         }
+
+    override val bankedMinutes: Flow<Int> =
+        dataStore.data.map { prefs -> (prefs[Keys.BANKED_MINUTES] ?: 0).coerceAtLeast(0) }
+
+    override val isSharedLimitEnabled: Flow<Boolean> =
+        dataStore.data.map { prefs -> prefs[Keys.SHARED_LIMIT_ENABLED] ?: true }
 
     override suspend fun setOnboardingCompleted(completed: Boolean) {
         dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
@@ -122,6 +130,35 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         dataStore.edit { prefs ->
             prefs[Keys.OFF_RAMP_PENDING] = false
             prefs[Keys.OFF_RAMP_EXPIRES_AT] = 0L
+        }
+    }
+
+    override suspend fun getBankedMinutes(): Int = bankedMinutes.first()
+
+    override suspend fun addBankedMinutes(minutes: Int) {
+        if (minutes <= 0) return
+        dataStore.edit { prefs ->
+            val current = (prefs[Keys.BANKED_MINUTES] ?: 0).coerceAtLeast(0)
+            prefs[Keys.BANKED_MINUTES] = current + minutes
+        }
+    }
+
+    override suspend fun spendBankedMinutes(minutes: Int): Int {
+        if (minutes <= 0) return 0
+        var spent = 0
+        dataStore.edit { prefs ->
+            val current = (prefs[Keys.BANKED_MINUTES] ?: 0).coerceAtLeast(0)
+            spent = minutes.coerceAtMost(current)
+            prefs[Keys.BANKED_MINUTES] = (current - spent).coerceAtLeast(0)
+        }
+        return spent
+    }
+
+    override suspend fun getSharedLimitEnabled(): Boolean = isSharedLimitEnabled.first()
+
+    override suspend fun setSharedLimitEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SHARED_LIMIT_ENABLED] = enabled
         }
     }
 

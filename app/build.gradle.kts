@@ -65,6 +65,7 @@ dependencies {
     implementation(project(":feature:dashboard"))
     implementation(project(":feature:monitor"))
     implementation(project(":feature:proof"))
+    implementation(project(":feature:stats"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

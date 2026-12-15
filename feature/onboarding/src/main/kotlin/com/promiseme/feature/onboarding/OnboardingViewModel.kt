@@ -36,6 +36,9 @@ data class OnboardingUiState(
         "com.instagram.android",
         "com.google.android.youtube"
     ),
+    val maxSessionMins: Int = 15,
+    val maxOpensPer20m: Int = 4,
+    val isSharedLimitEnabled: Boolean = true,
     val hasUsagePermission: Boolean = false,
     val hasOverlayPermission: Boolean = false,
     val isSaving: Boolean = false,
@@ -61,6 +64,45 @@ class OnboardingViewModel @Inject constructor(
     val noteTextFieldState = TextFieldState(
         initialText = "Hey future me — take a breath. You wanted to read and feel clear-headed today."
     )
+
+    init {
+        viewModelScope.launch {
+            val savedApps = monitorRepository.getMonitoredApps()
+            val savedPact = pactRepository.getPersonalPact()
+            val sharedLimit = userPreferencesRepository.getSharedLimitEnabled()
+            if (savedApps.isNotEmpty()) {
+                val first = savedApps.first()
+                _uiState.update {
+                    it.copy(
+                        isAge13PlusConfirmed = true,
+                        selectedPackages = savedApps.map { app -> app.packageName }.toSet(),
+                        maxSessionMins = first.maxSessionMins,
+                        maxOpensPer20m = first.maxOpensPer20m,
+                        isSharedLimitEnabled = sharedLimit
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(isSharedLimitEnabled = sharedLimit) }
+            }
+            if (savedPact != null && savedPact.noteText.isNotBlank()) {
+                noteTextFieldState.edit {
+                    replace(0, length, savedPact.noteText)
+                }
+            }
+        }
+    }
+
+    fun setMaxSessionMins(mins: Int) {
+        _uiState.update { it.copy(maxSessionMins = mins.coerceAtLeast(1)) }
+    }
+
+    fun setMaxOpensPer20m(opens: Int) {
+        _uiState.update { it.copy(maxOpensPer20m = opens.coerceAtLeast(0)) }
+    }
+
+    fun setSharedLimitEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(isSharedLimitEnabled = enabled) }
+    }
 
     fun setAgeConfirmed(confirmed: Boolean) {
         _uiState.update { it.copy(isAge13PlusConfirmed = confirmed) }
@@ -129,8 +171,15 @@ class OnboardingViewModel @Inject constructor(
             val chosenApps = state.availableApps
                 .filter { it.packageName in state.selectedPackages }
                 .take(state.maxSelectableApps)
+                .map { app ->
+                    app.copy(
+                        maxSessionMins = state.maxSessionMins,
+                        maxOpensPer20m = state.maxOpensPer20m
+                    )
+                }
 
             monitorRepository.saveMonitoredApps(chosenApps)
+            userPreferencesRepository.setSharedLimitEnabled(state.isSharedLimitEnabled)
             pactRepository.savePersonalPact(
                 PersonalPact(
                     id = 1,

@@ -20,32 +20,32 @@ enum class HabitType(
     MOVE(
         storageKey = "MOVE",
         displayName = "Move",
-        baseRp = 30,
-        extendedRp = 40,
+        baseRp = 15,
+        extendedRp = 30,
         dailyLimit = 1,
         minDurationMins = 15
     ),
     QUICK_RESET(
         storageKey = "QUICK_RESET",
         displayName = "Quick Reset",
-        baseRp = 15,
-        extendedRp = 15,
+        baseRp = 10,
+        extendedRp = 10,
         dailyLimit = 2,
         minDurationMins = 1
     ),
     READ(
         storageKey = "READ",
         displayName = "Read",
-        baseRp = 30,
-        extendedRp = 40,
+        baseRp = 15,
+        extendedRp = 30,
         dailyLimit = 1,
         minDurationMins = 15
     ),
     HANGOUT(
         storageKey = "HANGOUT",
         displayName = "Hangout",
-        baseRp = 40,
-        extendedRp = 40,
+        baseRp = 30,
+        extendedRp = 30,
         dailyLimit = 1,
         minDurationMins = 15
     );
@@ -145,7 +145,7 @@ data class OffRampState(
 
     companion object {
         const val OFF_RAMP_WINDOW_MILLIS = 20L * 60L * 1000L // 20 minutes
-        const val OFF_RAMP_BONUS_RP = 15
+        const val OFF_RAMP_BONUS_RP = 5 // +5 bonus minutes banked
     }
 }
 

@@ -15,6 +15,9 @@ coreKtx = "1.16.0"
 activityCompose = "1.10.1"
 lifecycle = "2.9.0"
 work = "2.10.1"
+healthConnect = "1.1.0"
+camerax = "1.4.2"
+mediapipeVision = "0.10.14"
 junit5 = "5.11.4"
 mockk = "1.13.17"
 turbine = "1.2.0"
@@ -64,6 +67,14 @@ google-tink-android = { group = "com.google.crypto.tink", name = "tink-android",
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serializationJson" }
+
+# Health Connect, CameraX & MediaPipe Vision (Phase 2)
+androidx-health-connect = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
+androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+mediapipe-tasks-vision = { group = "com.google.mediapipe", name = "tasks-vision", version.ref = "mediapipeVision" }
 
 # Testing (JUnit 5 + MockK + Turbine + Coroutines Test)
 junit5-bom = { group = "org.junit", name = "junit-bom", version.ref = "junit5" }

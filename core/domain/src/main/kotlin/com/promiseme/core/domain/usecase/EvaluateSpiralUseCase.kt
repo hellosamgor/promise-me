@@ -82,6 +82,16 @@ class EvaluateSpiralUseCase @Inject constructor() {
 
     companion object {
         const val ROLLING_WINDOW_MILLIS = 20L * 60L * 1000L // 20 minutes
-        const val SNOOZE_DURATION_MILLIS = 5L * 60L * 1000L // 5 minutes (300 seconds)
+        const val SNOOZE_DURATION_MILLIS = 5L * 60L * 1000L // Default max cap: 5 minutes (300 seconds)
+        const val MAX_SNOOZES_PER_SESSION = 3
+
+        /**
+         * Snooze extension is half of the user's configured session limit (e.g. 1m -> 30s,
+         * 5m -> 2m 30s), capped at [SNOOZE_DURATION_MILLIS] (5m) and at least 15 seconds.
+         */
+        fun computeSnoozeDurationMillis(maxSessionMins: Int): Long {
+            val halfSessionMillis = (maxSessionMins.coerceAtLeast(1) * 60_000L) / 2L
+            return halfSessionMillis.coerceIn(15_000L, SNOOZE_DURATION_MILLIS)
+        }
     }
 }

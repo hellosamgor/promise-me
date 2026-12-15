@@ -123,7 +123,8 @@ class AwardReclaimedPointsUseCase @Inject constructor(
         val insertedId = habitRepository.insertProofLog(draftLog)
         val savedLog = draftLog.copy(id = insertedId)
 
-        // 7. Update Streak & Rest Passes
+        // 7. Credit Banked Minutes & Update Streak / Rest Passes
+        userPreferencesRepository.addBankedMinutes(totalPoints)
         val streakUpdate = updateStreakAndRestPassUseCase.recordVerifiedHabit(pointsEarned = totalPoints)
 
         return AwardRpResult.Awarded(

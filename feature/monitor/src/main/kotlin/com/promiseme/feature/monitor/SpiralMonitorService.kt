@@ -61,10 +61,12 @@ class SpiralMonitorService : LifecycleService() {
     private var pollingJob: Job? = null
 
     // In-memory session & rolling reopen telemetry (never leaves device)
-    private var currentForegroundPackage: String? = null
-    private var currentSessionStartMillis: Long = 0L
+    @Volatile private var currentForegroundPackage: String? = null
+    @Volatile private var currentSessionStartMillis: Long = 0L
+    @Volatile private var sharedSessionStartMillis: Long = 0L
     private val recentOpenTimestamps = ConcurrentHashMap<String, MutableList<Long>>()
     private val snoozedUntilByPackage = ConcurrentHashMap<String, Long>()
+    private val snoozeCountByPackage = ConcurrentHashMap<String, Int>()
     private var lastProcessedEventTimestamp: Long = 0L
 
     override fun onCreate() {
@@ -108,6 +110,11 @@ class SpiralMonitorService : LifecycleService() {
                 stopPolling()
                 currentForegroundPackage = null
                 currentSessionStartMillis = 0L
+                sharedSessionStartMillis = 0L
+                snoozeCountByPackage.clear()
+                lifecycleScope.launch(Dispatchers.Main) {
+                    overlayController.dismiss()
+                }
             }
         )
         val filter = IntentFilter().apply {
@@ -144,7 +151,12 @@ class SpiralMonitorService : LifecycleService() {
             usageStatsManager.queryEvents(now - QUERY_LOOKBACK_MILLIS, now)
         }.getOrNull() ?: return
 
+        val monitoredApps = monitorRepository.getMonitoredApps()
+        val monitoredPackageSet = monitoredApps.filter { it.isEnabled }.map { it.packageName }.toSet()
+        val isSharedPool = userPreferencesRepository.getSharedLimitEnabled()
+
         val event = UsageEvents.Event()
+        val cutoff = now - EvaluateSpiralUseCase.ROLLING_WINDOW_MILLIS
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             if (event.timeStamp <= lastProcessedEventTimestamp) continue
@@ -153,25 +165,40 @@ class SpiralMonitorService : LifecycleService() {
             if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
                 val pkg = event.packageName ?: continue
                 if (pkg != currentForegroundPackage) {
+                    val wasMonitored = currentForegroundPackage in monitoredPackageSet
+                    val isNowMonitored = pkg in monitoredPackageSet
+
                     currentForegroundPackage = pkg
                     currentSessionStartMillis = event.timeStamp
+
+                    // Shared Pool keeps the continuous scroll clock running when hopping between watched apps
+                    if (isNowMonitored) {
+                        if (!wasMonitored || sharedSessionStartMillis == 0L) {
+                            sharedSessionStartMillis = event.timeStamp
+                        }
+                        val sharedHistory = recentOpenTimestamps.getOrPut(SHARED_POOL_KEY) { mutableListOf() }
+                        sharedHistory.add(event.timeStamp)
+                        sharedHistory.removeAll { it < cutoff }
+                    } else {
+                        sharedSessionStartMillis = 0L
+                    }
+
                     val history = recentOpenTimestamps.getOrPut(pkg) { mutableListOf() }
                     history.add(event.timeStamp)
-                    // Prune events older than rolling 20-minute window
-                    val cutoff = now - EvaluateSpiralUseCase.ROLLING_WINDOW_MILLIS
                     history.removeAll { it < cutoff }
                 }
             }
         }
 
         val activePackage = currentForegroundPackage ?: return
-        // Never interrupt Promise-Me itself
-        if (activePackage == packageName) return
+        // Never interrupt Promise-Me itself or critical Android system/settings packages
+        if (activePackage == packageName || activePackage in PROTECTED_SYSTEM_PACKAGES) return
 
-        val monitoredApps = monitorRepository.getMonitoredApps()
         val panicShield = monitorRepository.getPanicShield()
-        val continuousDuration = if (currentSessionStartMillis > 0L) {
-            (now - currentSessionStartMillis).coerceAtLeast(0L)
+        val trackingKey = if (isSharedPool) SHARED_POOL_KEY else activePackage
+        val sessionStart = if (isSharedPool) sharedSessionStartMillis else currentSessionStartMillis
+        val continuousDuration = if (sessionStart > 0L) {
+            (now - sessionStart).coerceAtLeast(0L)
         } else {
             0L
         }
@@ -182,8 +209,8 @@ class SpiralMonitorService : LifecycleService() {
                 monitoredApps = monitoredApps,
                 panicShield = panicShield,
                 continuousSessionMillis = continuousDuration,
-                recentOpenTimestampsMillis = recentOpenTimestamps[activePackage]?.toList().orEmpty(),
-                snoozedUntilMillis = snoozedUntilByPackage[activePackage],
+                recentOpenTimestampsMillis = recentOpenTimestamps[trackingKey]?.toList().orEmpty(),
+                snoozedUntilMillis = snoozedUntilByPackage[trackingKey],
                 nowMillis = now
             )
         )
@@ -193,27 +220,57 @@ class SpiralMonitorService : LifecycleService() {
             val noteText = pact?.noteText?.takeIf { it.isNotBlank() }
                 ?: "Take a breath. Put the phone down for 15 minutes and do something that makes you feel good."
             val isDark = userPreferencesRepository.isDarkModeEnabled.first() ?: false
+            val bankedMinutes = userPreferencesRepository.getBankedMinutes()
+            val snoozeDurationMillis = EvaluateSpiralUseCase.computeSnoozeDurationMillis(evaluation.app.maxSessionMins)
+            val usedSnoozes = snoozeCountByPackage[trackingKey] ?: 0
+            val snoozesRemaining = (EvaluateSpiralUseCase.MAX_SNOOZES_PER_SESSION - usedSnoozes).coerceAtLeast(0)
 
             withContext(Dispatchers.Main) {
                 overlayController.show(
-                    appLabel = evaluation.app.appLabel,
+                    appLabel = if (isSharedPool) "${evaluation.app.appLabel} (Shared Pool)" else evaluation.app.appLabel,
                     noteToFutureMe = noteText,
                     reason = evaluation.reason,
+                    snoozeDurationMillis = snoozeDurationMillis,
+                    snoozesRemaining = snoozesRemaining,
+                    bankedMinutes = bankedMinutes,
                     isDarkMode = isDark,
                     onTakeOffRamp = {
-                        handleTakeOffRamp(evaluation.app.packageName, evaluation.reason)
+                        handleTakeOffRamp(evaluation.app.packageName, trackingKey, evaluation.reason)
                     },
-                    onSnoozeFiveMinutes = {
-                        handleSnooze(evaluation.app.packageName, evaluation.reason)
+                    onSpendBankedMinutes = { minutesToSpend ->
+                        handleSpendBankedMinutes(
+                            targetPackage = evaluation.app.packageName,
+                            trackingKey = trackingKey,
+                            reason = evaluation.reason,
+                            minutesToSpend = minutesToSpend
+                        )
+                    },
+                    onSnoozeOrLeave = {
+                        handleSnoozeOrLeave(
+                            targetPackage = evaluation.app.packageName,
+                            trackingKey = trackingKey,
+                            reason = evaluation.reason,
+                            snoozeDurationMillis = snoozeDurationMillis,
+                            snoozesRemaining = snoozesRemaining
+                        )
                     }
                 )
             }
         }
     }
 
-    private fun handleTakeOffRamp(targetPackage: String, reason: SpiralTriggerReason) {
+    private fun handleTakeOffRamp(
+        targetPackage: String,
+        trackingKey: String,
+        reason: SpiralTriggerReason
+    ) {
         val now = timeProvider.nowMillis()
         currentSessionStartMillis = 0L
+        sharedSessionStartMillis = 0L
+        snoozeCountByPackage.remove(trackingKey)
+        snoozedUntilByPackage.remove(trackingKey)
+        recentOpenTimestamps.remove(trackingKey)
+        recentOpenTimestamps.remove(SHARED_POOL_KEY)
         lifecycleScope.launch(Dispatchers.IO) {
             monitorRepository.logSpiralEvent(
                 SpiralEvent(
@@ -228,10 +285,58 @@ class SpiralMonitorService : LifecycleService() {
         launchAppForOffRamp()
     }
 
-    private fun handleSnooze(targetPackage: String, reason: SpiralTriggerReason) {
+    private fun handleSpendBankedMinutes(
+        targetPackage: String,
+        trackingKey: String,
+        reason: SpiralTriggerReason,
+        minutesToSpend: Int
+    ) {
         val now = timeProvider.nowMillis()
-        snoozedUntilByPackage[targetPackage] = now + EvaluateSpiralUseCase.SNOOZE_DURATION_MILLIS
-        currentSessionStartMillis = now
+        snoozedUntilByPackage[trackingKey] = now + (minutesToSpend.coerceAtLeast(1) * 60_000L)
+        lifecycleScope.launch(Dispatchers.IO) {
+            userPreferencesRepository.spendBankedMinutes(minutesToSpend)
+            monitorRepository.logSpiralEvent(
+                SpiralEvent(
+                    packageName = targetPackage,
+                    triggeredAt = now,
+                    triggerReason = reason,
+                    actionTaken = SpiralAction.SNOOZE_5M
+                )
+            )
+        }
+    }
+
+    private fun handleSnoozeOrLeave(
+        targetPackage: String,
+        trackingKey: String,
+        reason: SpiralTriggerReason,
+        snoozeDurationMillis: Long,
+        snoozesRemaining: Int
+    ) {
+        val now = timeProvider.nowMillis()
+        if (reason == SpiralTriggerReason.PANIC_SHIELD || snoozesRemaining <= 0) {
+            currentForegroundPackage = null
+            currentSessionStartMillis = 0L
+            sharedSessionStartMillis = 0L
+            snoozeCountByPackage.remove(trackingKey)
+            recentOpenTimestamps.remove(trackingKey)
+            recentOpenTimestamps.remove(SHARED_POOL_KEY)
+            lifecycleScope.launch(Dispatchers.IO) {
+                monitorRepository.logSpiralEvent(
+                    SpiralEvent(
+                        packageName = targetPackage,
+                        triggeredAt = now,
+                        triggerReason = reason,
+                        actionTaken = SpiralAction.DISMISSED
+                    )
+                )
+            }
+            navigateToHomeScreen()
+            return
+        }
+        snoozeCountByPackage[trackingKey] = (snoozeCountByPackage[trackingKey] ?: 0) + 1
+        // Keep session start intact so the check-in re-surfaces right when the snooze expires
+        snoozedUntilByPackage[trackingKey] = now + snoozeDurationMillis
         lifecycleScope.launch(Dispatchers.IO) {
             monitorRepository.logSpiralEvent(
                 SpiralEvent(
@@ -244,6 +349,14 @@ class SpiralMonitorService : LifecycleService() {
         }
     }
 
+    private fun navigateToHomeScreen() {
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(homeIntent) }
+    }
+
     private fun launchAppForOffRamp() {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -254,14 +367,18 @@ class SpiralMonitorService : LifecycleService() {
 
     private fun startForegroundSafely() {
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }.onFailure {
+            stopSelf()
         }
     }
 
@@ -291,6 +408,16 @@ class SpiralMonitorService : LifecycleService() {
             null
         }
 
+        val stopIntent = Intent(this, SpiralMonitorService::class.java).apply {
+            action = ACTION_STOP_MONITOR
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Promise-Me Pact Guard Active")
             .setContentText("100% on-device • Pauses automatically when screen is off")
@@ -298,6 +425,11 @@ class SpiralMonitorService : LifecycleService() {
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(pendingIntent)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Stop Guard",
+                stopPendingIntent
+            )
             .build()
     }
 
@@ -308,17 +440,26 @@ class SpiralMonitorService : LifecycleService() {
         const val QUERY_LOOKBACK_MILLIS = 60_000L
         const val ACTION_STOP_MONITOR = "com.promiseme.action.STOP_MONITOR"
         const val EXTRA_OPEN_OFF_RAMP = "com.promiseme.extra.OPEN_OFF_RAMP"
+        private const val SHARED_POOL_KEY = "__SHARED_WATCHED_POOL__"
+
+        private val PROTECTED_SYSTEM_PACKAGES = setOf(
+            "com.android.settings",
+            "com.android.systemui",
+            "com.android.phone",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller"
+        )
 
         fun start(context: Context) {
             val intent = Intent(context, SpiralMonitorService::class.java)
-            ContextCompat.startForegroundService(context, intent)
+            runCatching { ContextCompat.startForegroundService(context, intent) }
         }
 
         fun stop(context: Context) {
             val intent = Intent(context, SpiralMonitorService::class.java).apply {
                 action = ACTION_STOP_MONITOR
             }
-            context.startService(intent)
+            runCatching { context.startService(intent) }
         }
     }
 }

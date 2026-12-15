@@ -65,9 +65,10 @@ class AwardReclaimedPointsUseCaseTest {
 
         assertTrue(result is AwardRpResult.Awarded)
         val awarded = result as AwardRpResult.Awarded
-        assertEquals(30, awarded.proofLog.pointsEarned)
+        assertEquals(15, awarded.proofLog.pointsEarned)
         assertFalse(awarded.proofLog.offRampBonus)
         assertEquals(1, awarded.streakUpdate.streakState.currentStreak)
+        coVerify(exactly = 1) { userPreferencesRepository.addBankedMinutes(15) }
     }
 
     @Test
@@ -87,9 +88,10 @@ class AwardReclaimedPointsUseCaseTest {
 
         assertTrue(result is AwardRpResult.Awarded)
         val awarded = result as AwardRpResult.Awarded
-        assertEquals(55, awarded.proofLog.pointsEarned)
+        assertEquals(35, awarded.proofLog.pointsEarned)
         assertTrue(awarded.proofLog.offRampBonus)
         coVerify(exactly = 1) { userPreferencesRepository.clearOffRampPending() }
+        coVerify(exactly = 1) { userPreferencesRepository.addBankedMinutes(35) }
     }
 
     @Test
@@ -105,7 +107,7 @@ class AwardReclaimedPointsUseCaseTest {
 
         assertTrue(result is AwardRpResult.Awarded)
         val awarded = result as AwardRpResult.Awarded
-        assertEquals(30, awarded.proofLog.pointsEarned)
+        assertEquals(15, awarded.proofLog.pointsEarned)
         assertFalse(awarded.proofLog.offRampBonus)
     }
 
@@ -126,7 +128,7 @@ class AwardReclaimedPointsUseCaseTest {
         coEvery { habitRepository.getCountForHabitToday(HabitType.QUICK_RESET, any(), any()) } returns 1
         val second = awardUseCase(AwardRpRequest(habitType = HabitType.QUICK_RESET, durationMins = 2))
         assertTrue(second is AwardRpResult.Awarded)
-        assertEquals(15, (second as AwardRpResult.Awarded).proofLog.pointsEarned)
+        assertEquals(10, (second as AwardRpResult.Awarded).proofLog.pointsEarned)
 
         coEvery { habitRepository.getCountForHabitToday(HabitType.QUICK_RESET, any(), any()) } returns 2
         val third = awardUseCase(AwardRpRequest(habitType = HabitType.QUICK_RESET, durationMins = 2))

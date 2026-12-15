@@ -27,12 +27,16 @@ class UpdateStreakAndRestPassUseCaseTest {
     ) : UserPreferencesRepository {
         val streakFlow = MutableStateFlow(initialStreak)
         private val offRampFlow = MutableStateFlow(OffRampState())
+        private val bankedFlow = MutableStateFlow(0)
+        private val sharedLimitFlow = MutableStateFlow(true)
 
         override val isOnboardingCompleted: Flow<Boolean> = MutableStateFlow(true)
         override val isAgeVerified: Flow<Boolean> = MutableStateFlow(true)
         override val isDarkModeEnabled: Flow<Boolean?> = MutableStateFlow(false)
         override val streakState: Flow<StreakState> = streakFlow
         override val offRampState: Flow<OffRampState> = offRampFlow
+        override val bankedMinutes: Flow<Int> = bankedFlow
+        override val isSharedLimitEnabled: Flow<Boolean> = sharedLimitFlow
 
         override suspend fun setOnboardingCompleted(completed: Boolean) = Unit
         override suspend fun setAgeVerified(verified: Boolean) = Unit
@@ -47,6 +51,19 @@ class UpdateStreakAndRestPassUseCaseTest {
         }
         override suspend fun clearOffRampPending() {
             offRampFlow.value = OffRampState(false, 0L)
+        }
+        override suspend fun getBankedMinutes(): Int = bankedFlow.value
+        override suspend fun addBankedMinutes(minutes: Int) {
+            bankedFlow.value += minutes
+        }
+        override suspend fun spendBankedMinutes(minutes: Int): Int {
+            val spent = minutes.coerceAtMost(bankedFlow.value)
+            bankedFlow.value -= spent
+            return spent
+        }
+        override suspend fun getSharedLimitEnabled(): Boolean = sharedLimitFlow.value
+        override suspend fun setSharedLimitEnabled(enabled: Boolean) {
+            sharedLimitFlow.value = enabled
         }
     }
 

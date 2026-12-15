@@ -1,5 +1,10 @@
 package com.promiseme.feature.onboarding
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Checkbox
@@ -40,6 +46,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +77,21 @@ fun OnboardingRoute(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    val requiresNotificationPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    var hasNotificationPermission by remember {
+        mutableStateOf(
+            !requiresNotificationPerm || ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -74,6 +99,12 @@ fun OnboardingRoute(
                     hasUsage = PermissionHelper.hasUsageStatsPermission(context),
                     hasOverlay = PermissionHelper.hasOverlayPermission(context)
                 )
+                if (requiresNotificationPerm) {
+                    hasNotificationPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -91,8 +122,18 @@ fun OnboardingRoute(
         noteTextFieldState = viewModel.noteTextFieldState,
         onAgeConfirmedChange = viewModel::setAgeConfirmed,
         onToggleApp = viewModel::toggleAppSelection,
+        onSelectMaxSessionMins = viewModel::setMaxSessionMins,
+        onSelectMaxOpensPer20m = viewModel::setMaxOpensPer20m,
+        onSelectSharedLimit = viewModel::setSharedLimitEnabled,
         onGrantUsageAccess = { context.startActivity(PermissionHelper.createUsageAccessIntent()) },
         onGrantOverlay = { context.startActivity(PermissionHelper.createOverlayPermissionIntent(context)) },
+        showNotificationPermissionCard = requiresNotificationPerm,
+        hasNotificationPermission = hasNotificationPermission,
+        onGrantNotifications = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
         onApplySuggestion = viewModel::applyNoteSuggestion,
         onNext = viewModel::nextStep,
         onBack = viewModel::previousStep,
@@ -106,8 +147,14 @@ fun OnboardingScreen(
     noteTextFieldState: TextFieldState,
     onAgeConfirmedChange: (Boolean) -> Unit,
     onToggleApp: (String) -> Unit,
+    onSelectMaxSessionMins: (Int) -> Unit,
+    onSelectMaxOpensPer20m: (Int) -> Unit,
+    onSelectSharedLimit: (Boolean) -> Unit,
     onGrantUsageAccess: () -> Unit,
     onGrantOverlay: () -> Unit,
+    showNotificationPermissionCard: Boolean = false,
+    hasNotificationPermission: Boolean = true,
+    onGrantNotifications: () -> Unit = {},
     onApplySuggestion: (String) -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit,
@@ -209,14 +256,25 @@ fun OnboardingScreen(
                         apps = uiState.availableApps,
                         selectedPackages = uiState.selectedPackages,
                         maxSelectable = uiState.maxSelectableApps,
-                        onToggleApp = onToggleApp
+                        maxSessionMins = uiState.maxSessionMins,
+                        maxOpensPer20m = uiState.maxOpensPer20m,
+                        isSharedLimitEnabled = uiState.isSharedLimitEnabled,
+                        onToggleApp = onToggleApp,
+                        onSelectMaxSessionMins = onSelectMaxSessionMins,
+                        onSelectMaxOpensPer20m = onSelectMaxOpensPer20m,
+                        onSelectSharedLimit = onSelectSharedLimit
                     )
 
                     OnboardingStep.PERMISSIONS -> PermissionsStep(
                         hasUsage = uiState.hasUsagePermission,
                         hasOverlay = uiState.hasOverlayPermission,
+                        showNotificationCard = showNotificationPermissionCard,
+                        hasNotifications = hasNotificationPermission,
+                        maxSessionMins = uiState.maxSessionMins,
+                        maxOpensPer20m = uiState.maxOpensPer20m,
                         onGrantUsage = onGrantUsageAccess,
-                        onGrantOverlay = onGrantOverlay
+                        onGrantOverlay = onGrantOverlay,
+                        onGrantNotifications = onGrantNotifications
                     )
 
                     OnboardingStep.NOTE_TO_FUTURE_ME -> NoteToFutureMeStep(
@@ -303,22 +361,96 @@ private fun WelcomeStep(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectAppsStep(
     apps: List<MonitoredApp>,
     selectedPackages: Set<String>,
     maxSelectable: Int,
-    onToggleApp: (String) -> Unit
+    maxSessionMins: Int,
+    maxOpensPer20m: Int,
+    isSharedLimitEnabled: Boolean,
+    onToggleApp: (String) -> Unit,
+    onSelectMaxSessionMins: (Int) -> Unit,
+    onSelectMaxOpensPer20m: (Int) -> Unit,
+    onSelectSharedLimit: (Boolean) -> Unit
 ) {
     Text(
         text = "Which apps pull you into spirals?",
         style = MaterialTheme.typography.headlineMedium
     )
     Text(
-        text = "Pick up to $maxSelectable apps in Guest Mode. We'll gently check in after 15 continuous minutes or 4 quick re-opens in 20 minutes.",
+        text = "Pick up to $maxSelectable apps in Guest Mode and choose when you want your gentle check-in to appear.",
         style = MaterialTheme.typography.bodyMedium,
         color = PromiseMeThemeTokens.colors.secondaryText
     )
+
+    TactileCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Limit Scope",
+                style = MaterialTheme.typography.titleSmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FilterChip(
+                    selected = isSharedLimitEnabled,
+                    onClick = { onSelectSharedLimit(true) },
+                    label = { Text("Shared Pool (Simple)") }
+                )
+                FilterChip(
+                    selected = !isSharedLimitEnabled,
+                    onClick = { onSelectSharedLimit(false) },
+                    label = { Text("Per-App") }
+                )
+            }
+            Text(
+                text = if (isSharedLimitEnabled) {
+                    "All watched apps share one combined timer — hopping from TikTok to Reels keeps the same clock ticking."
+                } else {
+                    "Each watched app gets its own separate timer and re-open count."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = PromiseMeThemeTokens.colors.secondaryText
+            )
+
+            Text(
+                text = "Check-In After Continuous Scroll",
+                style = MaterialTheme.typography.titleSmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(1 to "1m (Test)", 5 to "5m", 15 to "15m", 30 to "30m").forEach { (mins, label) ->
+                    FilterChip(
+                        selected = maxSessionMins == mins,
+                        onClick = { onSelectMaxSessionMins(mins) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            Text(
+                text = "Or Rapid Re-Opens (within 20m)",
+                style = MaterialTheme.typography.titleSmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(2 to "2x (Test)", 4 to "4x", 6 to "6x", 0 to "Off").forEach { (opens, label) ->
+                    FilterChip(
+                        selected = maxOpensPer20m == opens,
+                        onClick = { onSelectMaxOpensPer20m(opens) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -329,6 +461,12 @@ private fun SelectAppsStep(
             containerColor = PromiseMeThemeTokens.colors.amberStreakContainer,
             contentColor = MaterialTheme.colorScheme.onSurface
         )
+    }
+
+    val limitSummary = if (maxOpensPer20m > 0) {
+        "Check-in at ${maxSessionMins}m or ${maxOpensPer20m} opens / 20m"
+    } else {
+        "Check-in after ${maxSessionMins}m continuous use"
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -348,13 +486,13 @@ private fun SelectAppsStep(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = app.appLabel,
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "Check-in at ${app.maxSessionMins}m or ${app.maxOpensPer20m} opens / 20m",
+                            text = limitSummary,
                             style = MaterialTheme.typography.bodySmall,
                             color = PromiseMeThemeTokens.colors.secondaryText
                         )
@@ -374,9 +512,21 @@ private fun SelectAppsStep(
 private fun PermissionsStep(
     hasUsage: Boolean,
     hasOverlay: Boolean,
+    showNotificationCard: Boolean,
+    hasNotifications: Boolean,
+    maxSessionMins: Int,
+    maxOpensPer20m: Int,
     onGrantUsage: () -> Unit,
-    onGrantOverlay: () -> Unit
+    onGrantOverlay: () -> Unit,
+    onGrantNotifications: () -> Unit
 ) {
+    val minUnit = if (maxSessionMins == 1) "1 minute" else "$maxSessionMins minutes"
+    val usageDescription = if (maxOpensPer20m > 0) {
+        "Lets Promise-Me notice when a selected app has been open for $minUnit or reopened $maxOpensPer20m times in 20 minutes."
+    } else {
+        "Lets Promise-Me notice when a selected app has been open for $minUnit."
+    }
+
     Text(
         text = "Two quick permissions",
         style = MaterialTheme.typography.headlineMedium
@@ -390,7 +540,7 @@ private fun PermissionsStep(
     PermissionCard(
         icon = Icons.Rounded.QueryStats,
         title = "Usage Access",
-        description = "Lets Promise-Me notice when a selected app has been open for 15 minutes or reopened 4 times in 20 minutes.",
+        description = usageDescription,
         isGranted = hasUsage,
         onGrantClick = onGrantUsage
     )
@@ -402,6 +552,16 @@ private fun PermissionsStep(
         isGranted = hasOverlay,
         onGrantClick = onGrantOverlay
     )
+
+    if (showNotificationCard) {
+        PermissionCard(
+            icon = Icons.Rounded.Notifications,
+            title = "Guard Notification (Stop Anytime)",
+            description = "Keeps the one-tap \"Stop Guard\" notification visible in your status bar on Android 13+.",
+            isGranted = hasNotifications,
+            onGrantClick = onGrantNotifications
+        )
+    }
 
     if (!hasUsage || !hasOverlay) {
         Text(

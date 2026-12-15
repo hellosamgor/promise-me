@@ -74,6 +74,8 @@ interface UserPreferencesRepository {
     val isDarkModeEnabled: Flow<Boolean?>
     val streakState: Flow<StreakState>
     val offRampState: Flow<OffRampState>
+    val bankedMinutes: Flow<Int>
+    val isSharedLimitEnabled: Flow<Boolean>
 
     suspend fun setOnboardingCompleted(completed: Boolean)
     suspend fun setAgeVerified(verified: Boolean)
@@ -83,4 +85,9 @@ interface UserPreferencesRepository {
     suspend fun getOffRampState(): OffRampState
     suspend fun setOffRampPending(expiresAtMillis: Long)
     suspend fun clearOffRampPending()
+    suspend fun getBankedMinutes(): Int
+    suspend fun addBankedMinutes(minutes: Int)
+    suspend fun spendBankedMinutes(minutes: Int): Int
+    suspend fun getSharedLimitEnabled(): Boolean
+    suspend fun setSharedLimitEnabled(enabled: Boolean)
 }

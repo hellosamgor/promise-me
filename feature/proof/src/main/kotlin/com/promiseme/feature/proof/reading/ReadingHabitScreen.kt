@@ -131,7 +131,7 @@ fun ReadingHabitScreen(
         ) {
             if (uiState.isOffRampBonusActive && uiState.stage != ReadingStage.CELEBRATION) {
                 MetricPillBadge(
-                    text = "+15 RP Off-Ramp Bonus Active",
+                    text = "+5 min Off-Ramp Bonus Active",
                     containerColor = PromiseMeThemeTokens.colors.mintSuccessContainer,
                     contentColor = PromiseMeThemeTokens.colors.mintSuccess
                 )
@@ -166,12 +166,12 @@ fun ReadingHabitScreen(
                                 FilterChip(
                                     selected = uiState.targetDurationMins == 15,
                                     onClick = { onSelectDuration(15) },
-                                    label = { Text("15 min (30 RP)") }
+                                    label = { Text("15 min") }
                                 )
                                 FilterChip(
                                     selected = uiState.targetDurationMins == 30,
                                     onClick = { onSelectDuration(30) },
-                                    label = { Text("30 min (40 RP)") }
+                                    label = { Text("30 min") }
                                 )
                             }
                         }
@@ -276,7 +276,7 @@ fun ReadingHabitScreen(
                                 style = MaterialTheme.typography.headlineSmall
                             )
                             Text(
-                                text = "Write one sentence about what you just read to verify your session and bank your Reclaimed Points.",
+                                text = "Write one sentence about what you just read to verify your session and bank your minutes.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = PromiseMeThemeTokens.colors.secondaryText
                             )
@@ -298,7 +298,7 @@ fun ReadingHabitScreen(
                     }
 
                     PromisePrimaryButton(
-                        text = "Verify & Claim RP",
+                        text = "Verify & Bank Minutes",
                         onClick = onSubmitTakeaway,
                         enabled = !uiState.isSubmitting,
                         modifier = Modifier.fillMaxWidth(),
@@ -324,7 +324,7 @@ fun ReadingHabitScreen(
                             )
                             Text(
                                 text = if (uiState.earnedPoints > 0) {
-                                    "+${uiState.earnedPoints} RP Reclaimed!"
+                                    "+${uiState.earnedPoints} min Banked!"
                                 } else {
                                     "Reading Logged!"
                                 },
@@ -333,7 +333,7 @@ fun ReadingHabitScreen(
                             )
                             if (uiState.offRampBonusApplied) {
                                 MetricPillBadge(
-                                    text = "Includes +15 RP Off-Ramp Bonus",
+                                    text = "Includes +5 min Off-Ramp Bonus",
                                     containerColor = PromiseMeThemeTokens.colors.cardSurface,
                                     contentColor = PromiseMeThemeTokens.colors.mintSuccess
                                 )

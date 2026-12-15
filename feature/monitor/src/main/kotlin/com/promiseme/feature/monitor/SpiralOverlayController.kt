@@ -61,9 +61,13 @@ class SpiralOverlayController(
         appLabel: String,
         noteToFutureMe: String,
         reason: SpiralTriggerReason,
+        snoozeDurationMillis: Long,
+        snoozesRemaining: Int,
+        bankedMinutes: Int,
         isDarkMode: Boolean,
         onTakeOffRamp: () -> Unit,
-        onSnoozeFiveMinutes: () -> Unit
+        onSpendBankedMinutes: (Int) -> Unit,
+        onSnoozeOrLeave: () -> Unit
     ) {
         if (isShowing || !Settings.canDrawOverlays(context)) return
 
@@ -84,13 +88,20 @@ class SpiralOverlayController(
                         appLabel = appLabel,
                         noteToFutureMe = noteToFutureMe,
                         reason = reason,
+                        snoozeDurationMillis = snoozeDurationMillis,
+                        snoozesRemaining = snoozesRemaining,
+                        bankedMinutes = bankedMinutes,
                         onTakeOffRamp = {
                             dismiss()
                             onTakeOffRamp()
                         },
-                        onSnoozeFiveMinutes = {
+                        onSpendBankedMinutes = { mins ->
                             dismiss()
-                            onSnoozeFiveMinutes()
+                            onSpendBankedMinutes(mins)
+                        },
+                        onSnoozeOrLeave = {
+                            dismiss()
+                            onSnoozeOrLeave()
                         }
                     )
                 }
@@ -140,13 +151,34 @@ private fun SpiralCheckInOverlayContent(
     appLabel: String,
     noteToFutureMe: String,
     reason: SpiralTriggerReason,
+    snoozeDurationMillis: Long,
+    snoozesRemaining: Int,
+    bankedMinutes: Int,
     onTakeOffRamp: () -> Unit,
-    onSnoozeFiveMinutes: () -> Unit
+    onSpendBankedMinutes: (Int) -> Unit,
+    onSnoozeOrLeave: () -> Unit
 ) {
-    val reasonSubtitle = when (reason) {
-        SpiralTriggerReason.PANIC_SHIELD -> "Your Panic Shield is active on $appLabel."
-        SpiralTriggerReason.CONTINUOUS_SESSION -> "You've been scrolling $appLabel for a bit."
-        SpiralTriggerReason.RAPID_REOPEN -> "You've hopped back into $appLabel a few times."
+    val canSnooze = reason != SpiralTriggerReason.PANIC_SHIELD && snoozesRemaining > 0
+    val reasonSubtitle = when {
+        reason == SpiralTriggerReason.PANIC_SHIELD -> "Your Panic Shield is active on $appLabel."
+        snoozesRemaining <= 0 -> "You've used all 3 extensions on $appLabel — time for a quick reset!"
+        reason == SpiralTriggerReason.CONTINUOUS_SESSION -> "You've been scrolling $appLabel for a bit."
+        else -> "You've hopped back into $appLabel a few times."
+    }
+
+    val secondaryLabel = if (!canSnooze) {
+        "Leave App (Go Home)"
+    } else {
+        val totalSec = (snoozeDurationMillis / 1_000L).toInt()
+        val mins = totalSec / 60
+        val secs = totalSec % 60
+        val durationText = when {
+            mins > 0 && secs > 0 -> "${mins}m ${secs}s More"
+            mins == 1 -> "1 More Minute"
+            mins > 1 -> "$mins More Minutes"
+            else -> "$secs More Seconds"
+        }
+        "$durationText ($snoozesRemaining left)"
     }
 
     Box(
@@ -211,15 +243,24 @@ private fun SpiralCheckInOverlayContent(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 PromisePrimaryButton(
-                    text = "Take the Off-Ramp (+15 RP)",
+                    text = "Take the Off-Ramp (+5 min)",
                     onClick = onTakeOffRamp,
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = PromiseMeThemeTokens.colors.mintSuccess
                 )
 
+                if (reason != SpiralTriggerReason.PANIC_SHIELD && bankedMinutes > 0) {
+                    val spendChunk = bankedMinutes.coerceAtMost(5)
+                    PromisePrimaryButton(
+                        text = "Use $spendChunk Banked Min (${bankedMinutes}m left)",
+                        onClick = { onSpendBankedMinutes(spendChunk) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 PromiseSecondaryButton(
-                    text = "5 More Minutes",
-                    onClick = onSnoozeFiveMinutes,
+                    text = secondaryLabel,
+                    onClick = onSnoozeOrLeave,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

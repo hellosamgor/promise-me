@@ -28,8 +28,9 @@ import javax.inject.Inject
 @Immutable
 data class DashboardUiState(
     val streakState: StreakState = StreakState(),
+    val bankedMinutes: Int = 0,
     val todayRp: Int = 0,
-    val dailyRpGoal: Int = 60,
+    val dailyRpGoal: Int = 30,
     val todayHabitCount: Int = 0,
     val panicShield: PanicShield = PanicShield(),
     val panicRemainingMins: Int = 0,
@@ -69,9 +70,10 @@ class DashboardViewModel @Inject constructor(
             userPreferencesRepository.streakState,
             habitRepository.observeTodayProofLogs(todayBounds.first, todayBounds.second),
             monitorRepository.observePanicShield(),
-            userPreferencesRepository.offRampState
-        ) { streak, todayLogs, shield, offRamp ->
-            CoreMetrics(streak, todayLogs.sumOf { it.pointsEarned }, todayLogs.size, shield, offRamp)
+            userPreferencesRepository.offRampState,
+            userPreferencesRepository.bankedMinutes
+        ) { streak, todayLogs, shield, offRamp, banked ->
+            CoreMetrics(streak, banked, todayLogs.sumOf { it.pointsEarned }, todayLogs.size, shield, offRamp)
         },
         combine(
             monitorRepository.observeMonitoredApps(),
@@ -91,6 +93,7 @@ class DashboardViewModel @Inject constructor(
         }
         DashboardUiState(
             streakState = core.streak,
+            bankedMinutes = core.bankedMinutes,
             todayRp = core.todayRp,
             todayHabitCount = core.todayHabitCount,
             panicShield = core.shield,
@@ -152,6 +155,7 @@ class DashboardViewModel @Inject constructor(
 
     private data class CoreMetrics(
         val streak: StreakState,
+        val bankedMinutes: Int,
         val todayRp: Int,
         val todayHabitCount: Int,
         val shield: PanicShield,
