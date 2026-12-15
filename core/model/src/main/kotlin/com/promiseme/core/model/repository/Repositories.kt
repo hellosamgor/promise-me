@@ -90,4 +90,6 @@ interface UserPreferencesRepository {
     suspend fun spendBankedMinutes(minutes: Int): Int
     suspend fun getSharedLimitEnabled(): Boolean
     suspend fun setSharedLimitEnabled(enabled: Boolean)
+    suspend fun getDailyUsedViewSeconds(dateKey: String, trackingKey: String): Int
+    suspend fun setDailyUsedViewSeconds(dateKey: String, trackingKey: String, seconds: Int)
 }

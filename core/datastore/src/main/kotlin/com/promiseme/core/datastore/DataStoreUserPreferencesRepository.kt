@@ -48,6 +48,8 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         val OFF_RAMP_EXPIRES_AT = longPreferencesKey("off_ramp_expires_at")
         val BANKED_MINUTES = intPreferencesKey("banked_minutes")
         val SHARED_LIMIT_ENABLED = booleanPreferencesKey("shared_limit_enabled")
+        val DAILY_USAGE_DATE = stringPreferencesKey("daily_usage_date")
+        fun dailyUsedSecondsKey(trackingKey: String) = intPreferencesKey("daily_used_sec_$trackingKey")
     }
 
     override val isOnboardingCompleted: Flow<Boolean> =
@@ -159,6 +161,26 @@ class DataStoreUserPreferencesRepository @Inject constructor(
     override suspend fun setSharedLimitEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.SHARED_LIMIT_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun getDailyUsedViewSeconds(dateKey: String, trackingKey: String): Int {
+        val prefs = dataStore.data.first()
+        if (prefs[Keys.DAILY_USAGE_DATE] != dateKey) return 0
+        return (prefs[Keys.dailyUsedSecondsKey(trackingKey)] ?: 0).coerceAtLeast(0)
+    }
+
+    override suspend fun setDailyUsedViewSeconds(dateKey: String, trackingKey: String, seconds: Int) {
+        dataStore.edit { prefs ->
+            val previousDate = prefs[Keys.DAILY_USAGE_DATE]
+            if (previousDate != null && previousDate != dateKey) {
+                // New calendar day: clear yesterday's daily_used_sec_* counters
+                prefs.asMap().keys
+                    .filter { it.name.startsWith("daily_used_sec_") }
+                    .forEach { prefs.remove(it) }
+            }
+            prefs[Keys.DAILY_USAGE_DATE] = dateKey
+            prefs[Keys.dailyUsedSecondsKey(trackingKey)] = seconds.coerceAtLeast(0)
         }
     }
 

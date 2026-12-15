@@ -67,7 +67,8 @@ class SpiralOverlayController(
         isDarkMode: Boolean,
         onTakeOffRamp: () -> Unit,
         onSpendBankedMinutes: (Int) -> Unit,
-        onSnoozeOrLeave: () -> Unit
+        onSnooze: () -> Unit,
+        onCloseApp: () -> Unit
     ) {
         if (isShowing || !Settings.canDrawOverlays(context)) return
 
@@ -99,9 +100,13 @@ class SpiralOverlayController(
                             dismiss()
                             onSpendBankedMinutes(mins)
                         },
-                        onSnoozeOrLeave = {
+                        onSnooze = {
                             dismiss()
-                            onSnoozeOrLeave()
+                            onSnooze()
+                        },
+                        onCloseApp = {
+                            dismiss()
+                            onCloseApp()
                         }
                     )
                 }
@@ -156,19 +161,18 @@ private fun SpiralCheckInOverlayContent(
     bankedMinutes: Int,
     onTakeOffRamp: () -> Unit,
     onSpendBankedMinutes: (Int) -> Unit,
-    onSnoozeOrLeave: () -> Unit
+    onSnooze: () -> Unit,
+    onCloseApp: () -> Unit
 ) {
     val canSnooze = reason != SpiralTriggerReason.PANIC_SHIELD && snoozesRemaining > 0
     val reasonSubtitle = when {
         reason == SpiralTriggerReason.PANIC_SHIELD -> "Your Panic Shield is active on $appLabel."
-        snoozesRemaining <= 0 -> "You've used all 3 extensions on $appLabel — time for a quick reset!"
-        reason == SpiralTriggerReason.CONTINUOUS_SESSION -> "You've been scrolling $appLabel for a bit."
-        else -> "You've hopped back into $appLabel a few times."
+        reason == SpiralTriggerReason.RAPID_REOPEN -> "You've reopened $appLabel multiple times in 20 min."
+        snoozesRemaining <= 0 -> "You've reached today's limit and used all 3 extensions on $appLabel."
+        else -> "You've reached today's view limit on $appLabel."
     }
 
-    val secondaryLabel = if (!canSnooze) {
-        "Leave App (Go Home)"
-    } else {
+    val snoozeLabel = if (canSnooze) {
         val totalSec = (snoozeDurationMillis / 1_000L).toInt()
         val mins = totalSec / 60
         val secs = totalSec % 60
@@ -179,6 +183,8 @@ private fun SpiralCheckInOverlayContent(
             else -> "$secs More Seconds"
         }
         "$durationText ($snoozesRemaining left)"
+    } else {
+        null
     }
 
     Box(
@@ -258,9 +264,17 @@ private fun SpiralCheckInOverlayContent(
                     )
                 }
 
+                if (snoozeLabel != null) {
+                    PromiseSecondaryButton(
+                        text = snoozeLabel,
+                        onClick = onSnooze,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 PromiseSecondaryButton(
-                    text = secondaryLabel,
-                    onClick = onSnoozeOrLeave,
+                    text = "Close $appLabel (Go Home)",
+                    onClick = onCloseApp,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

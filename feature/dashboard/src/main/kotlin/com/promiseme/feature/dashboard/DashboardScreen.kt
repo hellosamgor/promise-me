@@ -1,6 +1,8 @@
 package com.promiseme.feature.dashboard
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +39,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,6 +61,7 @@ import com.promiseme.core.designsystem.component.PromiseSecondaryButton
 import com.promiseme.core.designsystem.component.TactileCard
 import com.promiseme.core.designsystem.theme.PromiseMeNumericStyles
 import com.promiseme.core.designsystem.theme.PromiseMeThemeTokens
+import com.promiseme.core.model.MonitorLiveStatus
 import com.promiseme.core.model.StreakState
 
 @Composable
@@ -224,6 +229,15 @@ fun DashboardScreen(
                 }
             }
 
+            // Live Guard Activation & Remaining View Time Card
+            GuardStatusCard(
+                status = uiState.monitorStatus,
+                watchedAppCount = uiState.monitoredApps.size,
+                configuredLimitMins = uiState.monitoredApps.firstOrNull()?.maxSessionMins ?: 15,
+                onStartGuard = onEnsureMonitorRunning,
+                onStopGuard = onStopMonitor
+            )
+
             // Streak + Minute Bank + Daily Goal Hero Card
             StreakAndRpCard(
                 streakState = uiState.streakState,
@@ -298,7 +312,7 @@ fun DashboardScreen(
                 onClick = { upcomingHabitTitle = "Real-World Hangout" }
             )
 
-            // Personal Pact & Guard Status
+            // Personal Pact Card (clean — Guard controls now live in GuardStatusCard at top)
             TactileCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -319,27 +333,6 @@ fun DashboardScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Watching ${uiState.monitoredApps.size} app(s) • Screen-off friendly",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PromiseMeThemeTokens.colors.secondaryText,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Row {
-                        TextButton(onClick = onStopMonitor) {
-                            Text("Stop")
-                        }
-                        TextButton(onClick = onEnsureMonitorRunning) {
-                            Text("Start Guard")
-                        }
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -442,40 +435,25 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 12.dp)
                     .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = "How Your Minute Bank Works",
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
-                    text = "Real-world habits earn minutes directly into your Minute Bank. Spend them whenever you want guilt-free extra time on a watched app.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PromiseMeThemeTokens.colors.secondaryText
+                    text = "1. Do a habit → Earn +10 to +30 min into your bank.",
+                    style = MaterialTheme.typography.bodyLarge
                 )
-                TactileCard(
-                    containerColor = PromiseMeThemeTokens.colors.mintSuccessContainer,
-                    contentPadding = PaddingValues(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(text = "How You Bank Minutes", style = MaterialTheme.typography.titleSmall)
-                        Text(text = "• Focused Reading: +15 min (15m) or +30 min (30m) — 1x/day", style = MaterialTheme.typography.bodySmall)
-                        Text(text = "• Exercise / Movement: +15 min (15m) or +30 min (30m) — 1x/day", style = MaterialTheme.typography.bodySmall)
-                        Text(text = "• Quick Physical Reset: +10 min — up to 2x/day", style = MaterialTheme.typography.bodySmall)
-                        Text(text = "• Off-Ramp Bonus: +5 bonus min when pivoting from a check-in", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                TactileCard(
-                    containerColor = PromiseMeThemeTokens.colors.amberStreakContainer,
-                    contentPadding = PaddingValues(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(text = "Using Banked Minutes & Streaks", style = MaterialTheme.typography.titleSmall)
-                        Text(text = "• Spend Later: Tap 'Use Banked Min' on any check-in overlay to unlock guilt-free extra time", style = MaterialTheme.typography.bodySmall)
-                        Text(text = "• Daily Streak: Any 1 verified habit per day extends your streak", style = MaterialTheme.typography.bodySmall)
-                        Text(text = "• Rest Passes: Every 5 streak days banks 1 Rest Pass (max 2) that auto-protects your streak on busy days", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+                Text(
+                    text = "2. Hit a scroll limit? → Spend banked minutes for guilt-free extra time, or take an Off-Ramp for +5 bonus min.",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    text = "3. Keep your streak → Any 1 habit/day extends your streak. Every 5 days earns a free Rest Pass.",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Spacer(modifier = Modifier.height(4.dp))
                 PromisePrimaryButton(
                     text = "Got It",
                     onClick = { showRpGuideSheet = false },
@@ -501,6 +479,128 @@ fun DashboardScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun GuardStatusCard(
+    status: MonitorLiveStatus,
+    watchedAppCount: Int,
+    configuredLimitMins: Int,
+    onStartGuard: () -> Unit,
+    onStopGuard: () -> Unit
+) {
+    val isRunning = status.isRunning
+    val limitSec = if (isRunning) status.limitSeconds.coerceAtLeast(60) else configuredLimitMins * 60
+    val snoozeRem = status.snoozeRemainingSeconds
+    val viewRem = status.remainingViewSeconds
+    val remainingSec: Int = when {
+        !isRunning -> limitSec
+        snoozeRem != null -> snoozeRem
+        viewRem != null -> viewRem
+        else -> limitSec
+    }
+    val remainingLabel = formatMinSec(remainingSec)
+    val scopeLabel = if (status.isSharedPool) "Shared Pool" else "Per-App"
+
+    TactileCard(
+        containerColor = if (isRunning) {
+            PromiseMeThemeTokens.colors.mintSuccessContainer
+        } else {
+            PromiseMeThemeTokens.colors.cardSurface
+        },
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isRunning) {
+                                PromiseMeThemeTokens.colors.mintSuccess
+                            } else {
+                                PromiseMeThemeTokens.colors.secondaryText
+                            }
+                        )
+                )
+                Column {
+                    Text(
+                        text = if (isRunning) "Guard Active" else "Guard Paused",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (isRunning) {
+                            "Watching $watchedAppCount app(s) • $scopeLabel"
+                        } else {
+                            "Turn on to watch $watchedAppCount app(s) in the background"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PromiseMeThemeTokens.colors.secondaryText
+                    )
+                }
+            }
+            Switch(
+                checked = isRunning,
+                onCheckedChange = { enabled ->
+                    if (enabled) onStartGuard() else onStopGuard()
+                }
+            )
+        }
+
+        if (isRunning) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (status.snoozeRemainingSeconds != null) {
+                        "Extra time left"
+                    } else {
+                        "View time left today"
+                    },
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Text(
+                    text = remainingLabel,
+                    style = PromiseMeNumericStyles.MetricBadge,
+                    color = PromiseMeThemeTokens.colors.mintSuccess
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { (remainingSec.toFloat() / limitSec.toFloat()).coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = PromiseMeThemeTokens.colors.mintSuccess,
+                trackColor = PromiseMeThemeTokens.colors.cardSurface
+            )
+        }
+    }
+}
+
+private fun formatMinSec(totalSeconds: Int): String {
+    val safe = totalSeconds.coerceAtLeast(0)
+    val mins = safe / 60
+    val secs = safe % 60
+    return when {
+        mins > 0 && secs > 0 -> "${mins}m ${secs}s"
+        mins > 0 -> "${mins}m 00s"
+        else -> "${secs}s"
     }
 }
 

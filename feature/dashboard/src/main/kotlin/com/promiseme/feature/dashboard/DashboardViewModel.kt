@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.promiseme.core.domain.usecase.UpdateStreakAndRestPassUseCase
 import com.promiseme.core.model.MonitoredApp
+import com.promiseme.core.model.MonitorLiveStatus
+import com.promiseme.core.model.MonitorRuntimeState
 import com.promiseme.core.model.OffRampState
 import com.promiseme.core.model.PanicShield
 import com.promiseme.core.model.PersonalPact
@@ -38,6 +40,7 @@ data class DashboardUiState(
     val offRampState: OffRampState = OffRampState(),
     val isOffRampBonusActive: Boolean = false,
     val monitoredApps: List<MonitoredApp> = emptyList(),
+    val monitorStatus: MonitorLiveStatus = MonitorLiveStatus(),
     val personalPact: PersonalPact? = null,
     val isDarkMode: Boolean = false,
     val empathyBanner: String? = null
@@ -83,8 +86,9 @@ class DashboardViewModel @Inject constructor(
             empathyBanner
         ) { apps, pact, darkMode, nowMillis, banner ->
             AuxMetrics(apps, pact, darkMode ?: false, nowMillis, banner)
-        }
-    ) { core, aux ->
+        },
+        MonitorRuntimeState.status
+    ) { core, aux, monitorStatus ->
         val panicActive = core.shield.isCurrentlyActive(aux.nowMillis)
         val remainingMins = if (panicActive) {
             ((core.shield.remainingMillis(aux.nowMillis) + 59_999L) / 60_000L).toInt()
@@ -102,6 +106,7 @@ class DashboardViewModel @Inject constructor(
             offRampState = core.offRamp,
             isOffRampBonusActive = core.offRamp.isActive(aux.nowMillis),
             monitoredApps = aux.apps,
+            monitorStatus = monitorStatus,
             personalPact = aux.pact,
             isDarkMode = aux.isDarkMode,
             empathyBanner = aux.banner

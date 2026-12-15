@@ -65,6 +65,8 @@ class UpdateStreakAndRestPassUseCaseTest {
         override suspend fun setSharedLimitEnabled(enabled: Boolean) {
             sharedLimitFlow.value = enabled
         }
+        override suspend fun getDailyUsedViewSeconds(dateKey: String, trackingKey: String): Int = 0
+        override suspend fun setDailyUsedViewSeconds(dateKey: String, trackingKey: String, seconds: Int) = Unit
     }
 
     @Test

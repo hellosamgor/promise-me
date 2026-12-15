@@ -164,3 +164,29 @@ object DefaultTargetApps {
 
     const val GUEST_MAX_MONITORED_APPS = 3
 }
+
+/**
+ * Live in-memory runtime status published by SpiralMonitorService so the Dashboard
+ * can clearly display whether Guard is active and how much view time remains.
+ */
+data class MonitorLiveStatus(
+    val isRunning: Boolean = false,
+    val isSharedPool: Boolean = true,
+    val activeAppLabel: String? = null,
+    val remainingViewSeconds: Int? = null,
+    val limitSeconds: Int = 15 * 60,
+    val snoozeRemainingSeconds: Int? = null
+)
+
+object MonitorRuntimeState {
+    private val _status = kotlinx.coroutines.flow.MutableStateFlow(MonitorLiveStatus())
+    val status: kotlinx.coroutines.flow.StateFlow<MonitorLiveStatus> = _status
+
+    fun update(transform: (MonitorLiveStatus) -> MonitorLiveStatus) {
+        _status.value = transform(_status.value)
+    }
+
+    fun setStopped() {
+        _status.value = MonitorLiveStatus(isRunning = false)
+    }
+}

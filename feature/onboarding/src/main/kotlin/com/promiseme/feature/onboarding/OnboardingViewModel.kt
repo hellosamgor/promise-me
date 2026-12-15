@@ -37,7 +37,6 @@ data class OnboardingUiState(
         "com.google.android.youtube"
     ),
     val maxSessionMins: Int = 15,
-    val maxOpensPer20m: Int = 4,
     val isSharedLimitEnabled: Boolean = true,
     val hasUsagePermission: Boolean = false,
     val hasOverlayPermission: Boolean = false,
@@ -77,7 +76,6 @@ class OnboardingViewModel @Inject constructor(
                         isAge13PlusConfirmed = true,
                         selectedPackages = savedApps.map { app -> app.packageName }.toSet(),
                         maxSessionMins = first.maxSessionMins,
-                        maxOpensPer20m = first.maxOpensPer20m,
                         isSharedLimitEnabled = sharedLimit
                     )
                 }
@@ -94,10 +92,6 @@ class OnboardingViewModel @Inject constructor(
 
     fun setMaxSessionMins(mins: Int) {
         _uiState.update { it.copy(maxSessionMins = mins.coerceAtLeast(1)) }
-    }
-
-    fun setMaxOpensPer20m(opens: Int) {
-        _uiState.update { it.copy(maxOpensPer20m = opens.coerceAtLeast(0)) }
     }
 
     fun setSharedLimitEnabled(enabled: Boolean) {
@@ -174,7 +168,7 @@ class OnboardingViewModel @Inject constructor(
                 .map { app ->
                     app.copy(
                         maxSessionMins = state.maxSessionMins,
-                        maxOpensPer20m = state.maxOpensPer20m
+                        maxOpensPer20m = 0
                     )
                 }
 

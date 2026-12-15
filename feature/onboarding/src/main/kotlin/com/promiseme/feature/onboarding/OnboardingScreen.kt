@@ -123,7 +123,6 @@ fun OnboardingRoute(
         onAgeConfirmedChange = viewModel::setAgeConfirmed,
         onToggleApp = viewModel::toggleAppSelection,
         onSelectMaxSessionMins = viewModel::setMaxSessionMins,
-        onSelectMaxOpensPer20m = viewModel::setMaxOpensPer20m,
         onSelectSharedLimit = viewModel::setSharedLimitEnabled,
         onGrantUsageAccess = { context.startActivity(PermissionHelper.createUsageAccessIntent()) },
         onGrantOverlay = { context.startActivity(PermissionHelper.createOverlayPermissionIntent(context)) },
@@ -148,7 +147,6 @@ fun OnboardingScreen(
     onAgeConfirmedChange: (Boolean) -> Unit,
     onToggleApp: (String) -> Unit,
     onSelectMaxSessionMins: (Int) -> Unit,
-    onSelectMaxOpensPer20m: (Int) -> Unit,
     onSelectSharedLimit: (Boolean) -> Unit,
     onGrantUsageAccess: () -> Unit,
     onGrantOverlay: () -> Unit,
@@ -257,11 +255,9 @@ fun OnboardingScreen(
                         selectedPackages = uiState.selectedPackages,
                         maxSelectable = uiState.maxSelectableApps,
                         maxSessionMins = uiState.maxSessionMins,
-                        maxOpensPer20m = uiState.maxOpensPer20m,
                         isSharedLimitEnabled = uiState.isSharedLimitEnabled,
                         onToggleApp = onToggleApp,
                         onSelectMaxSessionMins = onSelectMaxSessionMins,
-                        onSelectMaxOpensPer20m = onSelectMaxOpensPer20m,
                         onSelectSharedLimit = onSelectSharedLimit
                     )
 
@@ -271,7 +267,6 @@ fun OnboardingScreen(
                         showNotificationCard = showNotificationPermissionCard,
                         hasNotifications = hasNotificationPermission,
                         maxSessionMins = uiState.maxSessionMins,
-                        maxOpensPer20m = uiState.maxOpensPer20m,
                         onGrantUsage = onGrantUsageAccess,
                         onGrantOverlay = onGrantOverlay,
                         onGrantNotifications = onGrantNotifications
@@ -368,11 +363,9 @@ private fun SelectAppsStep(
     selectedPackages: Set<String>,
     maxSelectable: Int,
     maxSessionMins: Int,
-    maxOpensPer20m: Int,
     isSharedLimitEnabled: Boolean,
     onToggleApp: (String) -> Unit,
     onSelectMaxSessionMins: (Int) -> Unit,
-    onSelectMaxOpensPer20m: (Int) -> Unit,
     onSelectSharedLimit: (Boolean) -> Unit
 ) {
     Text(
@@ -417,7 +410,7 @@ private fun SelectAppsStep(
             )
 
             Text(
-                text = "Check-In After Continuous Scroll",
+                text = "Daily View Limit (Resets at Midnight)",
                 style = MaterialTheme.typography.titleSmall
             )
             FlowRow(
@@ -428,23 +421,6 @@ private fun SelectAppsStep(
                     FilterChip(
                         selected = maxSessionMins == mins,
                         onClick = { onSelectMaxSessionMins(mins) },
-                        label = { Text(label) }
-                    )
-                }
-            }
-
-            Text(
-                text = "Or Rapid Re-Opens (within 20m)",
-                style = MaterialTheme.typography.titleSmall
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf(2 to "2x (Test)", 4 to "4x", 6 to "6x", 0 to "Off").forEach { (opens, label) ->
-                    FilterChip(
-                        selected = maxOpensPer20m == opens,
-                        onClick = { onSelectMaxOpensPer20m(opens) },
                         label = { Text(label) }
                     )
                 }
@@ -463,11 +439,7 @@ private fun SelectAppsStep(
         )
     }
 
-    val limitSummary = if (maxOpensPer20m > 0) {
-        "Check-in at ${maxSessionMins}m or ${maxOpensPer20m} opens / 20m"
-    } else {
-        "Check-in after ${maxSessionMins}m continuous use"
-    }
+    val limitSummary = "Daily limit: ${maxSessionMins}m/day (resets at midnight)"
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         apps.forEach { app ->
@@ -515,17 +487,12 @@ private fun PermissionsStep(
     showNotificationCard: Boolean,
     hasNotifications: Boolean,
     maxSessionMins: Int,
-    maxOpensPer20m: Int,
     onGrantUsage: () -> Unit,
     onGrantOverlay: () -> Unit,
     onGrantNotifications: () -> Unit
 ) {
     val minUnit = if (maxSessionMins == 1) "1 minute" else "$maxSessionMins minutes"
-    val usageDescription = if (maxOpensPer20m > 0) {
-        "Lets Promise-Me notice when a selected app has been open for $minUnit or reopened $maxOpensPer20m times in 20 minutes."
-    } else {
-        "Lets Promise-Me notice when a selected app has been open for $minUnit."
-    }
+    val usageDescription = "Lets Promise-Me track your total daily view time ($minUnit/day, resets at midnight)."
 
     Text(
         text = "Two quick permissions",
